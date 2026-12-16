@@ -2,7 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.1.8](https://github.com/equinor/radix-cluster-cleanup/compare/v1.1.7..v1.1.8) - 2026-11-09
+## [1.1.9](https://github.com/equinor/radix-cluster-cleanup/compare/v1.1.8..v1.1.9) - 2026-12-16
+
+### 🐛 Bug Fixes
+
+- *(chore)* Bump dependencies (#127) - ([398a1be](https://github.com/equinor/radix-cluster-cleanup/commit/398a1bee2d27f57ac6b9be7f9f2871199dfa8fe1)) by @nilsgstrabo in [#127](https://github.com/equinor/radix-cluster-cleanup/pull/127)
+
+
+## [1.1.8](https://github.com/equinor/radix-cluster-cleanup/compare/v1.1.7..v1.1.8) - 2026-11-16
 
 ### 🐛 Bug Fixes
 
