@@ -202,25 +202,29 @@ func getTooInactiveRrs(ctx context.Context, kubeClient *kube.Kube, inactivityLim
 			continue
 		}
 		ra, err := getRadixApplication(ctx, kubeClient, rr.Name)
-		if kubeerrors.IsNotFound(err) {
-			logger.Debug().Msg("could not find RadixApplication, continuing...")
-			continue
-		}
-		if err != nil {
+		raNotFound := kubeerrors.IsNotFound(err)
+		if err != nil && !raNotFound {
 			return nil, err
 		}
-		namespaces := getRuntimeNamespaces(ra)
-		logger.Debug().Msgf("found namespaces %s associated with RadixRegistration", strings.Join(namespaces, ", "))
+		// An RR without a RadixApplication (never built, or only failed builds) has no runtime
+		// namespaces, but is still evaluated so it is deleted once inactive long enough.
+		var namespaces []string
+		if raNotFound {
+			logger.Debug().Msg("could not find RadixApplication, evaluating RadixRegistration without deployments")
+		} else {
+			namespaces = getRuntimeNamespaces(ra)
+			logger.Debug().Msgf("found namespaces %s associated with RadixRegistration", strings.Join(namespaces, ", "))
+		}
 		rdsForRr, err := getRadixDeploymentsInNamespaces(ctx, kubeClient, namespaces)
 		if err != nil {
 			return nil, err
 		}
 		logger.Debug().Msgf("RadixRegistration has %d RadixDeployments", len(rdsForRr))
 		rjsForRr, err := getRadixJobsInNamespace(ctx, kubeClient, utils.GetAppNamespace(rr.Name))
-		logger.Debug().Msgf("RadixRegistration has %d RadixJobs", len(rdsForRr))
 		if err != nil {
 			return nil, err
 		}
+		logger.Debug().Msgf("RadixRegistration has %d RadixJobs", len(rjsForRr))
 
 		logger.Debug().Msg("Checking timestamps of RadixDeployments and RadixJobs")
 		isInactive, err := rrIsInactive(ctx, rr.CreationTimestamp, rdsForRr, rjsForRr, inactivityLimit, action)
@@ -278,30 +282,34 @@ func rrIsInactive(ctx context.Context, rrCreationTimestamp metav1.Time, rds []v1
 		return false, nil
 	}
 
-	if len(rds) == 0 {
-		logger.Debug().Msgf("no RadixDeployments found, assuming RadixRegistration is inactive")
-		return true, nil
-	}
-
-	latestRadixDeployment := SortDeploymentsByActiveFromTimestampAsc(rds)[len(rds)-1]
-	latestRadixDeploymentTimestamp := latestRadixDeployment.Status.ActiveFrom
-	logger.Debug().Msgf("most recent radixDeployment is %s, active from %s, %d hours ago", latestRadixDeployment.Name, latestRadixDeploymentTimestamp.Format(time.RFC822), int(time.Since(latestRadixDeploymentTimestamp.Time).Hours()))
-
-	latestRadixJobTimestamp := metav1.Time{Time: time.Unix(0, 0)}
-	latestRadixJob := getLatestRadixJob(rjs)
-	if latestRadixJob != nil {
-		latestRadixJobTimestamp = *latestRadixJob.Status.Created
-		logger.Debug().Msgf("most recent radixJob was %s, created %s, %d hours ago", latestRadixJob.Name, latestRadixJobTimestamp.Format(time.RFC822), int(time.Since(latestRadixJobTimestamp.Time).Hours()))
-	}
-
-	latestUserMutationTimestamp, err := getLastUserMutationTimestamp(latestRadixDeployment)
-	if err != nil {
-		return false, err
-	}
-
-	logger.Debug().Msgf("most recent manual user activity was %s, %d hours ago", latestUserMutationTimestamp.Format(time.RFC822), int(time.Since(latestUserMutationTimestamp.Time).Hours()))
+	timestamps := []*metav1.Time{&rrCreationTimestamp}
 	logger.Debug().Msgf("most recent creation of RR was %s, %d hours ago", rrCreationTimestamp, int(time.Since(rrCreationTimestamp.Time).Hours()))
-	lastActivity := getMostRecentTimestamp(&latestRadixJobTimestamp, latestUserMutationTimestamp, &latestRadixDeploymentTimestamp, &rrCreationTimestamp)
+
+	if latestRadixJob := getLatestRadixJob(rjs); latestRadixJob != nil {
+		latestRadixJobTimestamp := getRadixJobTimestamp(latestRadixJob)
+		logger.Debug().Msgf("most recent radixJob was %s, created %s, %d hours ago", latestRadixJob.Name, latestRadixJobTimestamp.Format(time.RFC822), int(time.Since(latestRadixJobTimestamp.Time).Hours()))
+		timestamps = append(timestamps, &latestRadixJobTimestamp)
+	} else {
+		logger.Debug().Msg("no RadixJobs found")
+	}
+
+	if len(rds) == 0 {
+		logger.Debug().Msg("no RadixDeployments found")
+	} else {
+		latestRadixDeployment := SortDeploymentsByActiveFromTimestampAsc(rds)[len(rds)-1]
+		latestRadixDeploymentTimestamp := latestRadixDeployment.Status.ActiveFrom
+		logger.Debug().Msgf("most recent radixDeployment is %s, active from %s, %d hours ago", latestRadixDeployment.Name, latestRadixDeploymentTimestamp.Format(time.RFC822), int(time.Since(latestRadixDeploymentTimestamp.Time).Hours()))
+		timestamps = append(timestamps, &latestRadixDeploymentTimestamp)
+
+		latestUserMutationTimestamp, err := getLastUserMutationTimestamp(latestRadixDeployment)
+		if err != nil {
+			return false, err
+		}
+		logger.Debug().Msgf("most recent manual user activity was %s, %d hours ago", latestUserMutationTimestamp.Format(time.RFC822), int(time.Since(latestUserMutationTimestamp.Time).Hours()))
+		timestamps = append(timestamps, latestUserMutationTimestamp)
+	}
+
+	lastActivity := getMostRecentTimestamp(timestamps...)
 	logger.Debug().Msgf("lastActivity was %s, %d hours ago", lastActivity, int(time.Since(lastActivity.Time).Hours()))
 	if tooLongInactivity(lastActivity, inactivityLimit) {
 		logger.Debug().Msgf("last activity was %d hours ago, which is more than %d hours ago, marking for %s", int(time.Since(lastActivity.Time).Hours()), int(inactivityLimit.Hours()), action)
@@ -315,6 +323,15 @@ func getLatestRadixJob(rjs []v1.RadixJob) *v1.RadixJob {
 		return &SortJobsByTimestampAsc(rjs)[len(rjs)-1]
 	}
 	return nil
+}
+
+// getRadixJobTimestamp returns when the job was created, falling back to the object's
+// creation timestamp when the operator has not populated status.created.
+func getRadixJobTimestamp(rj *v1.RadixJob) metav1.Time {
+	if rj.Status.Created != nil {
+		return *rj.Status.Created
+	}
+	return rj.CreationTimestamp
 }
 
 func getLastUserMutationTimestamp(radixDeployment v1.RadixDeployment) (*metav1.Time, error) {
