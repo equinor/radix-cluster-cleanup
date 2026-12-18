@@ -5,6 +5,10 @@ cleanupStart: "0:00"
 cleanupEnd: "6:00"
 logLevel: INFO
 command: list-rrs-for-stop-and-deletion-continuously
+# Days without deployments or restarts before an application's components are stopped.
+inactiveDaysBeforeStop: 7
+# Total days of inactivity (counted from last activity, not from stop) before an application is deleted.
+inactiveDaysBeforeDeletion: 28
 
 metrics:
   enabled: false

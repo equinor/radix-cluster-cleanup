@@ -49,6 +49,10 @@ spec:
               value: {{ .Values.logLevel | quote }}
             - name: COMMAND
               value: {{ .Values.command | quote }}
+            - name: INACTIVE_DAYS_BEFORE_STOP
+              value: {{ .Values.inactiveDaysBeforeStop | quote }}
+            - name: INACTIVE_DAYS_BEFORE_DELETION
+              value: {{ .Values.inactiveDaysBeforeDeletion | quote }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
