@@ -15,15 +15,15 @@ func daysAgo(days int) metav1.Time {
 
 func radixJob(name string, created metav1.Time) v1.RadixJob {
 	return v1.RadixJob{
-		Name: name, CreationTimestamp: created,
-		Status: v1.RadixJobStatus{Created: &created},
+		ObjectMeta: metav1.ObjectMeta{Name: name, CreationTimestamp: created},
+		Status:     v1.RadixJobStatus{Created: &created},
 	}
 }
 
 func radixDeployment(name string, activeFrom metav1.Time, lastUserMutation string) v1.RadixDeployment {
 	rd := v1.RadixDeployment{
-		Name:   name,
-		Status: v1.RadixDeployStatus{ActiveFrom: activeFrom},
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Status:     v1.RadixDeployStatus{ActiveFrom: activeFrom},
 	}
 	if lastUserMutation != "" {
 		rd.Annotations = map[string]string{"radix.equinor.com/last-user-mutation": lastUserMutation}
