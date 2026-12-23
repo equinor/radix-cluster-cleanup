@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.0](https://github.com/equinor/radix-cluster-cleanup/compare/v1.1.9..v1.2.0) - 2026-12-23
+
+### 🚀 Features
+
+- Parameterize lifecycle values for cleanup commands (#132) - ([ad33d40](https://github.com/equinor/radix-cluster-cleanup/commit/ad33d4038526a7accc653f4e4b7636e02354892f)) by @ingeknudsen in [#132](https://github.com/equinor/radix-cluster-cleanup/pull/132)
+
+- Enhance inactivity evaluation for RadixRegistrations and add tests (#133) - ([4485d3a](https://github.com/equinor/radix-cluster-cleanup/commit/4485d3aa6bf8eaabb58f476ff506a9bd0b33cbb3)) by @ingeknudsen in [#133](https://github.com/equinor/radix-cluster-cleanup/pull/133)
+
+
+## New Contributors ❤️
+
+* @ingeknudsen made their first contribution in [#133](https://github.com/equinor/radix-cluster-cleanup/pull/133)
 ## [1.1.9](https://github.com/equinor/radix-cluster-cleanup/compare/v1.1.8..v1.1.9) - 2026-12-17
 
 ### 🐛 Bug Fixes
