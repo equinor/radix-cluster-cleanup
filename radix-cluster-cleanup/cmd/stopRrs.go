@@ -25,6 +25,7 @@ import (
 	v1 "github.com/equinor/radix-operator/pkg/apis/radix/v1"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	kubeerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -74,6 +75,10 @@ func stopRrs(ctx context.Context) error {
 
 func stopRr(ctx context.Context, kubeClient *kube.Kube, rr v1.RadixRegistration) error {
 	ra, err := getRadixApplication(ctx, kubeClient, rr.Name)
+	if kubeerrors.IsNotFound(err) {
+		log.Ctx(ctx).Debug().Msg("RadixApplication not found, nothing to stop")
+		return nil
+	}
 	if err != nil {
 		return err
 	}
